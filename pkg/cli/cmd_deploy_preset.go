@@ -114,11 +114,14 @@ func (c *C) dumpDeployPreset(ctx context.Context, dest string) error {
 				}
 			}
 
-			value := f.DefaultValue()
-			if f.Required {
-				value = ""
-			} else {
+			if !f.Required {
 				w.line("%s", "// +optional")
+			}
+
+			value := f.DefaultValue()
+			// 敏感信息不写入预设，避免密钥进入代码仓库
+			if f.Required || f.Secret {
+				value = ""
 			}
 
 			w.line("%q: {", f.EnvVar)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/octohelm/x/cmp"
 	. "github.com/octohelm/x/testing/v2"
 
+	"github.com/innoai-tech/infra/pkg/appinfo"
 	"github.com/innoai-tech/infra/pkg/cli/internal"
 )
 
@@ -256,6 +258,53 @@ func TestListConfigurationOutput(t *testing.T) {
 		t, "list-configuration 输出使用结构化 env=value 形式，secret 会被遮罩",
 		Expect(lines["DEMO_MODE"], Equal("from-env")),
 		Expect(lines["DEMO_SECRET"], Equal("-----")),
+	)
+}
+
+type presetOptions struct {
+	Addr  string `flag:",omitzero"`
+	Token string `flag:",omitzero,secret"`
+}
+
+func TestDumpDeployPreset(t *testing.T) {
+	t.Parallel()
+
+	opts := &presetOptions{
+		Addr:  "127.0.0.1:8080",
+		Token: "s3cr3t-token",
+	}
+
+	c := &C{
+		info: appinfo.Info{
+			App: &appinfo.App{
+				Name:           "demo",
+				Version:        "1.0.0",
+				ImageNamespace: "ghcr.io/demo",
+			},
+			Component: &appinfo.Component{Name: "server"},
+		},
+		cmdPath: []string{"serve"},
+	}
+
+	flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+
+	collectFlagsFromConfigurator(c, flags, reflect.ValueOf(opts).Elem(), "", "DEMO_", "")
+
+	dest := t.TempDir()
+
+	Must(t, func() error {
+		return c.dumpDeployPreset(context.Background(), dest)
+	})
+
+	code := string(MustValue(t, func() ([]byte, error) {
+		return os.ReadFile(filepath.Join(dest, "server", "container.go"))
+	}))
+
+	Then(
+		t, "导出预设时非敏感字段保留默认值，敏感字段不生成值",
+		Expect(strings.Contains(code, `Value: "127.0.0.1:8080"`), Equal(true)),
+		Expect(strings.Contains(code, `"DEMO_TOKEN"`), Equal(true)),
+		Expect(strings.Contains(code, "s3cr3t-token"), Equal(false)),
 	)
 }
 
