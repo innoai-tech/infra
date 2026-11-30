@@ -326,3 +326,25 @@ func waitForServer(addr string) error {
 	}
 	return errors.New("server not ready")
 }
+
+func TestServeFSRedirectKeepsEscapedPath(t *testing.T) {
+	t.Parallel()
+
+	fsys := fstest.MapFS{
+		"index.html": &fstest.MapFile{Data: []byte("ok")},
+	}
+	h := ServeFS(fsys, WithBaseHref("/transformer-substation/"))
+
+	req := httptest.NewRequest(http.MethodGet, "http://example.com/%3fiby%26twc%3d1/", nil)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+
+	loc := rr.Header().Get("Location")
+	Then(
+		t, "重定向 Location 保留百分号编码，不把 %3f/%26 解码成 query",
+		Expect(rr.Code, Equal(http.StatusFound)),
+		Expect(strings.Contains(loc, "?"), Equal(false)),
+		Expect(strings.Contains(loc, "&"), Equal(false)),
+		Expect(strings.Contains(strings.ToLower(loc), "%3f"), Equal(true)),
+	)
+}

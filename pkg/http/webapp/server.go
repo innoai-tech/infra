@@ -306,7 +306,7 @@ func ServeFS(f fs.FS, optFns ...OptFunc) http.Handler {
 
 		if baseHref != "/" {
 			if !strings.HasPrefix(r.URL.Path+"/", o.baseHref) {
-				http.Redirect(w, r, path.Clean(o.baseHref+r.URL.Path), http.StatusFound)
+				http.Redirect(w, r, path.Clean(o.baseHref+r.URL.EscapedPath()), http.StatusFound)
 				return
 			} else {
 				r.URL.Path = strings.TrimPrefix(r.URL.Path, o.baseHref[0:len(o.baseHref)-1])
